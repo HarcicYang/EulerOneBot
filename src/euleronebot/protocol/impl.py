@@ -42,7 +42,6 @@ else:
 
 logger = Logger.fetch("euler").name_custom("euler.protocol.impl")
 APICallHandler = Callable[..., Coroutine[Any, Any, Any]]
-GROUP_SIGN_VERSION = "9.0.90"
 
 
 def _process_memory_bytes() -> int:
@@ -450,7 +449,7 @@ class LagrangeImpl:
         return SetGroupLeaveResponse(status="ok", retcode=0, data=EmptyRsp())
 
     async def _group_sign(self, group_id: int) -> SetGroupSignResponse:
-        body = proto_encode({2: {1: str(self.lag.client.uin), 2: str(group_id), 3: GROUP_SIGN_VERSION}})
+        body = proto_encode({2: {1: str(self.lag.client.uin), 2: str(group_id), 3: "9.0.90"}})
         rsp = await self.lag.client.send_oidb_svc(0xEB7, 1, body)
         if rsp.ret_code:
             raise AssertionError(rsp.ret_code, rsp.err_msg)
