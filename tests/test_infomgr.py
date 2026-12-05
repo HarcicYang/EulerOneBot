@@ -1,11 +1,12 @@
 import asyncio
 import json
+import pickle
 import sqlite3
 from typing import Any, Literal, cast
 
 import pytest
 
-from hirocorebot.utils.infomgr import InfoManager, MsgInfo, RequestInfo
+from hirocorebot.utils.infomgr import InfoManager, MsgInfo, RequestInfo, _load_raw
 
 
 def run(coro):
@@ -74,6 +75,23 @@ def test_msgid_pool_deduplicates_persists_and_roundtrips_raw_messages(tmp_path):
         assert cast(Any, restored.raw_msg[0]).text == "hi"
 
     run(main())
+
+
+def test_load_raw_accepts_legacy_lagrange_element_paths():
+    from hiro.client.message import elems
+
+    payload = pickle.dumps([elems.Text(text="legacy")], protocol=0)
+    legacy_payload = payload.replace(
+        b"hiro.client.message.elems",
+        b"lagrange.client.message.elems",
+    )
+    assert legacy_payload != payload
+
+    loaded = _load_raw(legacy_payload)
+
+    assert len(loaded) == 1
+    assert isinstance(loaded[0], elems.Text)
+    assert loaded[0].text == "legacy"
 
 
 def test_uid_pool_maps_uid_and_uin_and_distinguishes_fake_entries(tmp_path):

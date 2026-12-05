@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, Any, Literal, Self
 
 import aiosqlite
 from hiro import Client
+from hiro.utils.compat import load_legacy_pickle
 from pydantic import BaseModel
 
 from ..hyperogger import Logger
@@ -70,7 +71,7 @@ def _load_raw(blob: bytes | None) -> list[RawElement]:
     if not blob:
         return []
     try:
-        return pickle.loads(blob)
+        return load_legacy_pickle(blob)
     except Exception:
         logger.warning("消息原文无法解析,已丢弃")
         return []
