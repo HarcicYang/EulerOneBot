@@ -98,7 +98,7 @@ loaded_config: BotConfig | None = None
 
 def build_schema() -> dict:
     schema = BotConfig.model_json_schema()
-    schema.setdefault("title", "EulerOneBot 配置文件")
+    schema["title"] = "HiroCoreBot Config"
     schema.setdefault("$id", "./appconfig.schema.json")
     schema.setdefault("properties", {})["$schema"] = {"type": "string"}
     return schema

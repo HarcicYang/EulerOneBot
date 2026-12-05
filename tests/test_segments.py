@@ -1,7 +1,7 @@
 import pytest
 from pydantic import TypeAdapter, ValidationError
 
-from euleronebot.onebot.segments import (
+from hirocorebot.onebot.segments import (
     At,
     Dice,
     Face,

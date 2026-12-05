@@ -4,8 +4,8 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from euleronebot import config as config_module
-from euleronebot.config import BotConfig, load_config
+from hirocorebot import config as config_module
+from hirocorebot.config import BotConfig, load_config
 
 
 @pytest.fixture(autouse=True)

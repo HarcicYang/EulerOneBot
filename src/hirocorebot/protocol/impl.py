@@ -19,10 +19,10 @@ from typing import (
 from urllib.parse import unquote, urlparse
 
 import httpx
-from lagrange import Lagrange
-from lagrange.client.message.elems import ForwardNode, MulitMsg
-from lagrange.client.message.types import Element
-from lagrange.utils.binary.protobuf import proto_encode
+from hiro import Hiro
+from hiro.client.message.elems import ForwardNode, MulitMsg
+from hiro.client.message.types import Element
+from hiro.utils.binary.protobuf import proto_encode
 
 from ..hyperogger import Logger
 from ..onebot import Adapter as OneBotAdapter
@@ -33,14 +33,14 @@ from ..onebot.models import TargetInfo
 from ..onebot.segments import Node
 from ..utils import with_retry
 from ..utils.infomgr import MsgInfo, info_mgr
-from ..utils.transformer import to_lagrange_msg, to_onebot_msg
+from ..utils.transformer import to_hiro_msg, to_onebot_msg
 
 if TYPE_CHECKING:
-    from . import LagrangeProtocol
+    from . import HiroProtocol
 else:
-    LagrangeProtocol = Any
+    HiroProtocol = Any
 
-logger = Logger.fetch("euler").name_custom("euler.protocol.impl")
+logger = Logger.fetch("hirocorebot").name_custom("hirocorebot.protocol.impl")
 APICallHandler = Callable[..., Coroutine[Any, Any, Any]]
 
 
@@ -67,17 +67,17 @@ def on(call_type: type[BaseAPICall]) -> Callable[[APICallHandler], APICallHandle
     return dec
 
 
-class LagrangeImpl:
+class HiroImpl:
     def __init__(
         self,
         onebot_adapter: OneBotAdapter,
-        lag: Lagrange,
-        protocol: LagrangeProtocol,
+        hiro: Hiro,
+        protocol: HiroProtocol,
         *,
         api_workers: int = 4,
     ):
         self.adapter = onebot_adapter
-        self.lag = lag
+        self.hiro = hiro
         self.protocol = protocol
         self.api_workers = api_workers
         self.subscriptions: dict[str, APICallHandler] = {}
@@ -141,17 +141,17 @@ class LagrangeImpl:
 
     @on(SendPrivateMessage)
     async def send_private_message(self, data: SendPrivateMsgData) -> SendMessageResponse:
-        new_msg = await to_lagrange_msg(
+        new_msg = await to_hiro_msg(
             msg=data.message,
-            lgrc=self.lag.client,
+            hiro_client=self.hiro.client,
             target=(TargetInfo(target="user", id=data.user_id)),
         )
         uid = await info_mgr.uid_mgr.from_uin(data.user_id)
         if len(new_msg) == 1 and isinstance(new_msg[0], MulitMsg):
-            seq = await self.lag.client.send_friend_forward_msg(new_msg[0], uid)
+            seq = await self.hiro.client.send_friend_forward_msg(new_msg[0], uid)
         else:
             new_msg = cast(list[Element], new_msg)
-            seq = await self.lag.client.send_friend_msg(uid=uid, msg_chain=new_msg)
+            seq = await self.hiro.client.send_friend_msg(uid=uid, msg_chain=new_msg)
         text = ""
         for i in new_msg:
             text += i.display
@@ -162,8 +162,8 @@ class LagrangeImpl:
                 scene_id=data.user_id,
                 seq=seq,
                 timestamp=round(time.time()),
-                uid=self.lag.client.uid,
-                uin=self.lag.client.uin,
+                uid=self.hiro.client.uid,
+                uin=self.hiro.client.uin,
                 text=text,
             )
         )
@@ -171,19 +171,19 @@ class LagrangeImpl:
 
     @on(SendGroupMessage)
     async def send_group_message(self, data: SendGroupMsgData) -> SendMessageResponse:
-        new_msg = await to_lagrange_msg(
+        new_msg = await to_hiro_msg(
             msg=data.message,
-            lgrc=self.lag.client,
+            hiro_client=self.hiro.client,
             target=TargetInfo(target="group", id=data.group_id),
         )
         if len(new_msg) == 1 and isinstance(new_msg[0], MulitMsg):
-            seq = await self.lag.client.send_grp_forward_msg(new_msg[0], data.group_id)  # type: ignore
+            seq = await self.hiro.client.send_grp_forward_msg(new_msg[0], data.group_id)  # type: ignore
         else:
             new_msg = cast(list[Element], new_msg)
-            seq = await self.lag.client.send_grp_msg(grp_id=data.group_id, msg_chain=new_msg)
+            seq = await self.hiro.client.send_grp_msg(grp_id=data.group_id, msg_chain=new_msg)
         try:
             rand = (
-                await self.lag.client.get_grp_msg(grp_id=data.group_id, start=seq, end=seq, filter_deleted_msg=False)
+                await self.hiro.client.get_grp_msg(grp_id=data.group_id, start=seq, end=seq, filter_deleted_msg=False)
             )[0].rand
         except (AttributeError, IndexError, KeyError):
             rand = 0
@@ -197,8 +197,8 @@ class LagrangeImpl:
                 scene_id=data.group_id,
                 seq=seq,
                 timestamp=round(time.time()),
-                uid=self.lag.client.uid,
-                uin=self.lag.client.uin,
+                uid=self.hiro.client.uid,
+                uin=self.hiro.client.uin,
                 text=text,
                 rand=rand,
             )
@@ -206,9 +206,9 @@ class LagrangeImpl:
         return SendMessageResponse(status="ok", retcode=0, data=SendMsgRsp(message_id=msgid))
 
     async def _build_forward_message(self, messages: list[Node], target: TargetInfo) -> MulitMsg:
-        converted = await to_lagrange_msg(
+        converted = await to_hiro_msg(
             msg=cast(list[Any], messages),
-            lgrc=self.lag.client,
+            hiro_client=self.hiro.client,
             target=target,
         )
         nodes: list[ForwardNode] = []
@@ -227,7 +227,7 @@ class LagrangeImpl:
             TargetInfo(target="user", id=data.user_id),
         )
         uid = await info_mgr.uid_mgr.from_uin(data.user_id)
-        seq = await self.lag.client.send_friend_forward_msg(forward, uid)
+        seq = await self.hiro.client.send_friend_forward_msg(forward, uid)
         msgid = await info_mgr.msgid_mgr.add(
             MsgInfo(
                 raw_msg=[forward],
@@ -235,8 +235,8 @@ class LagrangeImpl:
                 scene_id=data.user_id,
                 seq=seq,
                 timestamp=round(time.time()),
-                uid=self.lag.client.uid,
-                uin=self.lag.client.uin,
+                uid=self.hiro.client.uid,
+                uin=self.hiro.client.uin,
                 text="[聊天记录]",
             )
         )
@@ -248,10 +248,10 @@ class LagrangeImpl:
             data.messages,
             TargetInfo(target="group", id=data.group_id),
         )
-        seq = await self.lag.client.send_grp_forward_msg(forward, data.group_id)
+        seq = await self.hiro.client.send_grp_forward_msg(forward, data.group_id)
         try:
             rand = (
-                await self.lag.client.get_grp_msg(
+                await self.hiro.client.get_grp_msg(
                     grp_id=data.group_id,
                     start=seq,
                     end=seq,
@@ -267,8 +267,8 @@ class LagrangeImpl:
                 scene_id=data.group_id,
                 seq=seq,
                 timestamp=round(time.time()),
-                uid=self.lag.client.uid,
-                uin=self.lag.client.uin,
+                uid=self.hiro.client.uid,
+                uin=self.hiro.client.uin,
                 text="[聊天记录]",
                 rand=rand,
             )
@@ -281,9 +281,9 @@ class LagrangeImpl:
         msg_info = await info_mgr.msgid_mgr.fetch(msgid)
         if msg_info.scene_type == "user":
             uid = await info_mgr.uid_mgr.from_uin(msg_info.scene_id)
-            await self.lag.client.recall_friend_msg(uid=uid, seq=msg_info.seq)
+            await self.hiro.client.recall_friend_msg(uid=uid, seq=msg_info.seq)
         else:
-            await self.lag.client.recall_grp_msg(grp_id=msg_info.scene_id, seq=msg_info.seq)
+            await self.hiro.client.recall_grp_msg(grp_id=msg_info.scene_id, seq=msg_info.seq)
         return DeleteMessageResponse(status="ok", retcode=0, data=EmptyRsp())
 
     @on(GetVersionInfo)
@@ -312,9 +312,9 @@ class LagrangeImpl:
         user_info = None
         try:
             if msg.uid:
-                user_info = await self.lag.client.get_user_info(msg.uid)
+                user_info = await self.hiro.client.get_user_info(msg.uid)
             elif msg.uin:
-                user_info = await self.lag.client.get_user_info(msg.uin)
+                user_info = await self.hiro.client.get_user_info(msg.uin)
         except (AttributeError, ValueError):
             logger.warning(f"get_user_info 失败,user_info 置空: uid={msg.uid!r} uin={msg.uin}")
         if isinstance(user_info, list):
@@ -359,7 +359,7 @@ class LagrangeImpl:
 
     @on(GetGroupInfo)
     async def get_group_info(self, data: GetGroupInfoData) -> GetGroupInfoResponse:
-        grps = await self.lag.client.get_grp_list()
+        grps = await self.hiro.client.get_grp_list()
         info = next(x for x in grps.grp_list if x.grp_id == data.group_id)
         return GetGroupInfoResponse(
             status="ok",
@@ -379,9 +379,9 @@ class LagrangeImpl:
         except ValueError:
             uid = None
         try:
-            info = await self.lag.client.get_user_info(uid or data.user_id)
+            info = await self.hiro.client.get_user_info(uid or data.user_id)
         except AttributeError:
-            info = await self.lag.client.get_user_info(data.user_id)
+            info = await self.hiro.client.get_user_info(data.user_id)
         return GetStrangerInfoResponse(
             status="ok",
             retcode=0,
@@ -396,7 +396,7 @@ class LagrangeImpl:
     @on(GetForwardMessage)
     async def get_forward_msg(self, data: GetForwardMsgData) -> GetForwardMessageResponse:
         res_id = data.id
-        msg = await self.lag.client.get_forward_msg(res_id)
+        msg = await self.hiro.client.get_forward_msg(res_id)
         return GetForwardMessageResponse(
             status="ok",
             retcode=0,
@@ -413,44 +413,48 @@ class LagrangeImpl:
 
     @on(SetGroupKick)
     async def set_group_kick(self, data: SetGroupKickData) -> SetGroupKickResponse:
-        await self.lag.client.kick_grp_member(grp_id=data.group_id, uin=data.user_id, permanent=data.reject_add_request)
+        await self.hiro.client.kick_grp_member(
+            grp_id=data.group_id,
+            uin=data.user_id,
+            permanent=data.reject_add_request,
+        )
         return SetGroupKickResponse(status="ok", retcode=0, data=EmptyRsp())
 
     @on(SetGroupBan)
     async def set_group_ban(self, data: SetGroupBanData) -> SetGroupBanResponse:
-        await self.lag.client.set_mute_member(grp_id=data.group_id, uin=data.user_id, duration=data.duration)
+        await self.hiro.client.set_mute_member(grp_id=data.group_id, uin=data.user_id, duration=data.duration)
         return SetGroupBanResponse(status="ok", retcode=0, data=EmptyRsp())
 
     @on(SetGroupWholeBan)
     async def set_group_whole_ban(self, data: SetGroupWholeBanData) -> SetGroupWholeBanResponse:
-        await self.lag.client.set_mute_grp(grp_id=data.group_id, enable=data.enable)
+        await self.hiro.client.set_mute_grp(grp_id=data.group_id, enable=data.enable)
         return SetGroupWholeBanResponse(status="ok", retcode=0, data=EmptyRsp())
 
     @on(SetGroupCard)
     async def set_group_card(self, data: SetGroupCardData) -> SetGroupCardResponse:
-        await self.lag.client.rename_grp_member(
+        await self.hiro.client.rename_grp_member(
             grp_id=data.group_id, target_uid=await info_mgr.uid_mgr.from_uin(data.user_id), name=data.card
         )
         return SetGroupCardResponse(status="ok", retcode=0, data=EmptyRsp())
 
     @on(SetGroupName)
     async def set_group_name(self, data: SetGroupNameData) -> SetGroupNameResponse:
-        await self.lag.client.rename_grp_name(grp_id=data.group_id, name=data.group_name)
+        await self.hiro.client.rename_grp_name(grp_id=data.group_id, name=data.group_name)
         return SetGroupNameResponse(status="ok", retcode=0, data=EmptyRsp())
 
     @on(SendPoke)
     async def send_poke(self, data: SendPokeData) -> SendPokeResponse:
-        await self.lag.client.send_nudge(uin=data.user_id, grp_id=data.group_id)
+        await self.hiro.client.send_nudge(uin=data.user_id, grp_id=data.group_id)
         return SendPokeResponse(status="ok", retcode=0, data=EmptyRsp())
 
     @on(SetGroupLeave)
     async def set_group_leave(self, data: SetGroupLeaveData) -> SetGroupLeaveResponse:
-        await self.lag.client.leave_grp(grp_id=data.group_id)
+        await self.hiro.client.leave_grp(grp_id=data.group_id)
         return SetGroupLeaveResponse(status="ok", retcode=0, data=EmptyRsp())
 
     async def _group_sign(self, group_id: int) -> SetGroupSignResponse:
-        body = proto_encode({2: {1: str(self.lag.client.uin), 2: str(group_id), 3: "9.0.90"}})
-        rsp = await self.lag.client.send_oidb_svc(0xEB7, 1, body)
+        body = proto_encode({2: {1: str(self.hiro.client.uin), 2: str(group_id), 3: "9.0.90"}})
+        rsp = await self.hiro.client.send_oidb_svc(0xEB7, 1, body)
         if rsp.ret_code:
             raise AssertionError(rsp.ret_code, rsp.err_msg)
         return SetGroupSignResponse(status="ok", retcode=0, data=EmptyRsp())
@@ -467,7 +471,7 @@ class LagrangeImpl:
         info = await info_mgr.msgid_mgr.fetch(message_id)
         if info.scene_type != "group":
             raise ValueError("essence message must be a group message")
-        await self.lag.client.set_essence(grp_id=info.scene_id, seq=info.seq, rand=info.rand, is_remove=remove)
+        await self.hiro.client.set_essence(grp_id=info.scene_id, seq=info.seq, rand=info.rand, is_remove=remove)
 
     @on(SetEssenceMsg)
     async def set_essence_msg(self, data: SetEssenceMsgData) -> SetEssenceMsgResponse:
@@ -483,7 +487,7 @@ class LagrangeImpl:
     async def set_group_add_request(self, data: SetGroupAddRequestData) -> SetGroupAddRequestResponse:
         info = await info_mgr.req_mgr.fetch(data.flag)
         if info.type == "group":
-            await self.lag.client.set_grp_request(
+            await self.hiro.client.set_grp_request(
                 grp_id=info.id,
                 grp_req_seq=info.seq,
                 ev_type=info.ev_type,
@@ -494,24 +498,24 @@ class LagrangeImpl:
 
     @on(SetFriendAddRequest)
     async def set_friend_add_request(self, data: SetFriendAddRequestData) -> SetFriendAddRequestResponse:
-        await self.lag.client.set_friend_request(target_uid=data.flag, accept=data.approve)
+        await self.hiro.client.set_friend_request(target_uid=data.flag, accept=data.approve)
         return SetFriendAddRequestResponse(status="ok", retcode=0, data=EmptyRsp())
 
     @on(GetLoginInfo)
     async def get_login_info(self, _data: GetLoginInfoData) -> GetLoginInfoResponse:
-        info = await self.lag.client.get_user_info(self.lag.client.uin)
+        info = await self.hiro.client.get_user_info(self.hiro.client.uin)
         return GetLoginInfoResponse(
             status="ok",
             retcode=0,
-            data=GetLoginInfoRsp(user_id=self.lag.client.uin, nickname=info.name),
+            data=GetLoginInfoRsp(user_id=self.hiro.client.uin, nickname=info.name),
         )
 
     @on(GetGroupMemberInfo)
     async def get_group_member_info(self, data: GetGroupMemberInfoData) -> GetGroupMemberInfoResponse:
         uid = await info_mgr.uid_mgr.from_uin(data.user_id)
         member_rsp, user_info = await asyncio.gather(
-            self.lag.client.get_grp_member_info(data.group_id, uid),
-            self.lag.client.get_user_info(data.user_id),
+            self.hiro.client.get_grp_member_info(data.group_id, uid),
+            self.hiro.client.get_user_info(data.user_id),
         )
         return self._group_member_response(data.group_id, data.user_id, member_rsp.body[0], user_info)
 
@@ -543,29 +547,29 @@ class LagrangeImpl:
 
     @on(GetCookie)
     async def get_cookie(self, data: GetCookieData) -> GetCookieResponse:
-        cookie = (await self.lag.client.get_cookies([data.domain]))[0]
+        cookie = (await self.hiro.client.get_cookies([data.domain]))[0]
         return GetCookieResponse(status="ok", retcode=0, data=GetCookieRsp(cookies=cookie))
 
     @on(GetCSRFToken)
     async def get_csrf_token(self, _data: GetCSRFTokenData) -> GetCSRFTokenResponse:
-        token = await self.lag.client.get_csrf_token()
+        token = await self.hiro.client.get_csrf_token()
         return GetCSRFTokenResponse(status="ok", retcode=0, data=GetCSRFTokenRsp(token=token))
 
     @on(SendLike)
     async def send_like(self, data: SendLikeData) -> SendLikeResponse:
         uid = await info_mgr.uid_mgr.from_uin(data.user_id)
-        await self.lag.client.friend_like(uid, data.times)
+        await self.hiro.client.friend_like(uid, data.times)
         return SendLikeResponse(status="ok", retcode=0, data=EmptyRsp())
 
     @on(SetGroupAdmin)
     async def set_group_admin(self, data: SetGroupAdminData) -> SetGroupAdminResponse:
         uid = await info_mgr.uid_mgr.from_uin(data.user_id)
-        await self.lag.client.set_grp_admin(grp_id=data.group_id, uid=uid, is_set=data.enable)
+        await self.hiro.client.set_grp_admin(grp_id=data.group_id, uid=uid, is_set=data.enable)
         return SetGroupAdminResponse(status="ok", retcode=0, data=EmptyRsp())
 
     @on(GetFriendList)
     async def get_friend_list(self, _data: GetFriendListData) -> GetFriendListResponse:
-        friends = await self.lag.client.get_friend_list()
+        friends = await self.hiro.client.get_friend_list()
         return GetFriendListResponse(
             status="ok",
             retcode=0,
@@ -576,7 +580,7 @@ class LagrangeImpl:
 
     @on(GetGroupList)
     async def get_group_list(self, _data: GetGroupListData) -> GetGroupListResponse:
-        groups = await self.lag.client.get_grp_list()
+        groups = await self.hiro.client.get_grp_list()
         return GetGroupListResponse(
             status="ok",
             retcode=0,
@@ -595,7 +599,7 @@ class LagrangeImpl:
 
     @on(GetGroupMemberList)
     async def get_group_member_list(self, data: GetGroupMemberListData) -> GetGroupMemberListResponse:
-        members = await self.lag.client.get_grp_members(grp_id=data.group_id)
+        members = await self.hiro.client.get_grp_members(grp_id=data.group_id)
 
         async def build(member: Any) -> GetGroupMemberInfoResponse | None:
             if not member.account.uin:
@@ -605,7 +609,7 @@ class LagrangeImpl:
                     return None
             else:
                 uin = member.account.uin
-            user_info = await self.lag.client.get_user_info(uin)
+            user_info = await self.hiro.client.get_user_info(uin)
             return self._group_member_response(data.group_id, uin, member, user_info)
 
         results = await asyncio.gather(*(build(member) for member in members.body))
@@ -617,7 +621,7 @@ class LagrangeImpl:
 
     async def _group_reaction(self, data: GroupReactionData) -> GroupReactionResponse:
         msg_info = await info_mgr.msgid_mgr.fetch(data.message_id or 0)
-        await self.lag.client.send_grp_reaction(
+        await self.hiro.client.send_grp_reaction(
             grp_id=data.group_id, msg_seq=msg_info.seq, content=data.emoji or data.code or 0, is_cancel=not data.is_add
         )
         return GroupReactionResponse(status="ok", retcode=0, data=EmptyRsp())
@@ -633,14 +637,14 @@ class LagrangeImpl:
     @on(SetGroupSpecialTitle)
     async def set_group_special_title(self, data: SetGroupSpecialTitleData) -> SetGroupSpecialTitleResponse:
         uid = await info_mgr.uid_mgr.from_uin(data.user_id)
-        await self.lag.client.set_grp_special_title(data.group_id, uid, data.special_title)
+        await self.hiro.client.set_grp_special_title(data.group_id, uid, data.special_title)
         return SetGroupSpecialTitleResponse(status="ok", retcode=0, data=EmptyRsp())
 
     @on(UploadGroupFile)
     async def upload_group_file(self, data: UploadGroupFileData) -> UploadGroupFileResponse:
         source, filename = await self._open_upload_file(data.file, data.name)
         try:
-            await self.lag.client.upload_grp_file(source, data.group_id, data.folder or "/", filename)
+            await self.hiro.client.upload_grp_file(source, data.group_id, data.folder or "/", filename)
         finally:
             source.close()
         return UploadGroupFileResponse(status="ok", retcode=0, data=EmptyRsp())
@@ -650,18 +654,18 @@ class LagrangeImpl:
         uid = await info_mgr.uid_mgr.from_uin(data.user_id)
         source, filename = await self._open_upload_file(data.file, data.name)
         try:
-            await self.lag.client.upload_friend_file(source, uid, filename)
+            await self.hiro.client.upload_friend_file(source, uid, filename)
         finally:
             source.close()
         return UploadPrivateFileResponse(status="ok", retcode=0, data=EmptyRsp())
 
     @on(GetGroupFileUrl)
     async def get_group_file_url(self, data: GetGroupFileUrlData) -> GetGroupFileUrlResponse:
-        url = await self.lag.client.fetch_grp_file_url(data.group_id, data.file_id)
+        url = await self.hiro.client.fetch_grp_file_url(data.group_id, data.file_id)
         return GetGroupFileUrlResponse(status="ok", retcode=0, data=GetGroupFileUrlRsp(url=url))
 
     @on(GetPrivateFileUrl)
     async def get_private_file_url(self, data: GetPrivateFileUrlData) -> GetPrivateFileUrlResponse:
         uid = await info_mgr.uid_mgr.from_uin(data.user_id)
-        url = await self.lag.client.fetch_friend_file_url(data.file_id, data.file_hash, uid)
+        url = await self.hiro.client.fetch_friend_file_url(data.file_id, data.file_hash, uid)
         return GetPrivateFileUrlResponse(status="ok", retcode=0, data=GetPrivateFileUrlRsp(url=url))

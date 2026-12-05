@@ -21,7 +21,7 @@ from ..hyperogger import Logger
 if TYPE_CHECKING:
     from . import Adapter as OneBotAdapter
 
-logger = Logger.fetch("euler").name_custom("euler.onebot.connector")
+logger = Logger.fetch("hirocorebot").name_custom("hirocorebot.onebot.connector")
 
 ReverseRole = Literal["API", "Event", "Universal"]
 

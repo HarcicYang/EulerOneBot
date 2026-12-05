@@ -2,9 +2,14 @@
 /appconfig.json
 /cache.json
 /cache.json.bak
+/hirocorebot.db
 /euleronebot.db
 /device.json
 /sig.bin
+/src/hirocorebot.egg-info/
+/src/HiroCoreBot.egg-info/
+/src/hiro_onebot.egg-info/
+/src/HiroOneBot.egg-info/
 /src/euler_onebot.egg-info/
 /src/EulerOneBot.egg-info/
 /dist/

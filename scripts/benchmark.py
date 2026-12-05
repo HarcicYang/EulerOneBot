@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""Euler OneBot 性能基准测试。
+"""HiroCoreBot 性能基准测试。
 
 覆盖 6 层:
   1. 模型层    —— API 请求 JSON 校验、事件序列化、消息段校验
-  2. 转换层    —— to_onebot_msg / to_lagrange_msg 消息段双向转换
+  2. 转换层    —— to_onebot_msg / to_hiro_msg 消息段双向转换
   3. 数据层    —— SQLite 持久化(msgid 池、uid 映射)读写
   4. 分发链路  —— Adapter 队列 + API 分发(含/不含 JSON 校验)
   5. HTTP     —— uvicorn + httpx 真实网络端到端
   6. WebSocket —— 正向 WS 请求-响应流水线与事件推送
 
-lagrange 客户端使用 Stub 替换,不需要真实 QQ 登录,被测代码路径与线上一致。
+hiro 客户端使用 Stub 替换,不需要真实 QQ 登录,被测代码路径与线上一致。
 可用 --rtt-ms 为每次模拟 QQ 协议交互增加固定 RTT,更接近真实收发延迟。
 
 用法:
@@ -37,17 +37,17 @@ from typing import Any, cast
 
 import httpx
 import websockets
-from lagrange.client.message import elems
+from hiro.client.message import elems
 from pydantic import TypeAdapter
 
-from euleronebot.config import BotConfig, ForwardWebsocketConfig, HTTPConfig
-from euleronebot.hyperogger import Logger
-from euleronebot.onebot import API_CALL_TYPES, Adapter
-from euleronebot.onebot import events as onebot_events
-from euleronebot.onebot.api import SendGroupMessage, SendPrivateMessage
-from euleronebot.onebot.api_data import SendGroupMsgData, SendPrivateMsgData
-from euleronebot.onebot.models import TargetInfo
-from euleronebot.onebot.segments import (
+from hirocorebot.config import BotConfig, ForwardWebsocketConfig, HTTPConfig
+from hirocorebot.hyperogger import Logger
+from hirocorebot.onebot import API_CALL_TYPES, Adapter
+from hirocorebot.onebot import events as onebot_events
+from hirocorebot.onebot.api import SendGroupMessage, SendPrivateMessage
+from hirocorebot.onebot.api_data import SendGroupMsgData, SendPrivateMsgData
+from hirocorebot.onebot.models import TargetInfo
+from hirocorebot.onebot.segments import (
     At,
     AtData,
     Face,
@@ -60,9 +60,9 @@ from euleronebot.onebot.segments import (
     Text,
     TextData,
 )
-from euleronebot.protocol.impl import LagrangeImpl
-from euleronebot.utils import infomgr as im
-from euleronebot.utils.transformer import to_lagrange_msg, to_onebot_msg
+from hirocorebot.protocol.impl import HiroImpl
+from hirocorebot.utils import infomgr as im
+from hirocorebot.utils.transformer import to_hiro_msg, to_onebot_msg
 
 # ---------------------------------------------------------------- 统计工具
 
@@ -152,7 +152,7 @@ async def stop_servers(adapter: Adapter) -> None:
             await asyncio.wait_for(task, timeout=5)
 
 
-# ---------------------------------------------------------------- Stub lagrange 客户端
+# ---------------------------------------------------------------- Stub hiro 客户端
 
 
 class StubClient:
@@ -224,14 +224,14 @@ class StubClient:
         return SimpleNamespace(display="[语音]")
 
 
-class StubLag:
+class StubHiro:
     def __init__(self) -> None:
         self.client = StubClient()
 
 
-def make_impl(adapter: Adapter, api_workers: int | None = None) -> LagrangeImpl:
+def make_impl(adapter: Adapter, api_workers: int | None = None) -> HiroImpl:
     workers = API_WORKERS if api_workers is None else api_workers
-    impl = LagrangeImpl(adapter, cast(Any, StubLag()), cast(Any, None), api_workers=workers)
+    impl = HiroImpl(adapter, cast(Any, StubHiro()), cast(Any, None), api_workers=workers)
     impl.subscribe()
     return impl
 
@@ -241,9 +241,9 @@ def make_impl(adapter: Adapter, api_workers: int | None = None) -> LagrangeImpl:
 # 1x1 PNG,base64:// 形式,避免转换基准走网络下载
 _PNG_B64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
 
-LGR_TEXT_CHAIN = [elems.Text("hello world,性能测试")]
+HIRO_TEXT_CHAIN = [elems.Text("hello world,性能测试")]
 
-LGR_MIXED_CHAIN = [
+HIRO_MIXED_CHAIN = [
     elems.Text("hello world,性能测试"),
     elems.At(text="@someone", uin=90000001, uid="u_90000001"),
     elems.Emoji(id=14),
@@ -336,8 +336,8 @@ async def section_model() -> None:
 
 
 async def section_transform() -> None:
-    section("2. 转换层(lagrange Element <-> OneBot 消息段)")
-    lgrc = StubClient()
+    section("2. 转换层(hiro Element <-> OneBot 消息段)")
+    hiro_client = StubClient()
 
     async def onebot_text(i: int) -> None:
         await to_onebot_msg(
@@ -346,7 +346,7 @@ async def section_transform() -> None:
                 scene_type="group",
                 scene_id=400000000 + i,
                 seq=1,
-                raw_msg=LGR_TEXT_CHAIN,
+                raw_msg=HIRO_TEXT_CHAIN,
             ),
         )
 
@@ -357,27 +357,27 @@ async def section_transform() -> None:
                 scene_type="group",
                 scene_id=400000000 + i,
                 seq=1,
-                raw_msg=LGR_MIXED_CHAIN,
+                raw_msg=HIRO_MIXED_CHAIN,
             ),
         )
 
     async def onebot_quote(i: int) -> None:
         chain = [
             elems.Quote(seq=1, uin=90000001, timestamp=1700000000, uid="u_90000001", msg="原消息"),
-            *LGR_MIXED_CHAIN,
+            *HIRO_MIXED_CHAIN,
         ]
         await to_onebot_msg(
             adp=cast(Any, None),
             msg=im.MsgInfo(scene_type="group", scene_id=400100000 + i, seq=1, raw_msg=chain),
         )
 
-    async def lgr_mixed(i: int) -> None:
-        await to_lagrange_msg(OB_MIXED_MSG, lgrc=cast(Any, lgrc), target=TargetInfo(target="group", id=1))
+    async def hiro_mixed(i: int) -> None:
+        await to_hiro_msg(OB_MIXED_MSG, hiro_client=cast(Any, hiro_client), target=TargetInfo(target="group", id=1))
 
     await bench("to_onebot_msg 纯文本链", 10000, onebot_text)
     await bench("to_onebot_msg 混合链(text/at/face/image/json)", 5000, onebot_mixed)
     await bench("to_onebot_msg 含引用段(带 DB 反查)", 5000, onebot_quote)
-    await bench("to_lagrange_msg 混合链(含 base64 图片上传)", 200, lgr_mixed)
+    await bench("to_hiro_msg 混合链(含 base64 图片上传)", 200, hiro_mixed)
 
 
 async def section_db() -> None:
@@ -392,7 +392,7 @@ async def section_db() -> None:
                 seq=1,
                 timestamp=1700000000,
                 text="hello",
-                raw_msg=LGR_TEXT_CHAIN,
+                raw_msg=HIRO_TEXT_CHAIN,
             )
         )
 
@@ -422,8 +422,8 @@ async def section_db() -> None:
 
 
 async def section_dispatch() -> None:
-    section("4. API 分发链路(Adapter 队列 -> LagrangeImpl)")
-    logger = Logger.fetch("euler")
+    section("4. API 分发链路(Adapter 队列 -> HiroImpl)")
+    logger = Logger.fetch("hirocorebot")
     logger.set_level("WARNING")
 
     def _task_died(t: asyncio.Task) -> None:
@@ -765,7 +765,7 @@ def _guard_tmp_path(path: str, *, suffix: str) -> str:
 
 
 def _parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Euler OneBot 性能基准")
+    parser = argparse.ArgumentParser(description="HiroCoreBot 性能基准")
     parser.add_argument("--only", type=int, choices=range(1, 7), default=0, help="只运行指定区段 1-6")
     parser.add_argument("--rtt-ms", type=float, default=0.0, help="每次模拟 QQ 协议交互的 RTT(毫秒)")
     parser.add_argument(
@@ -789,7 +789,7 @@ async def main() -> None:
     STUB_RTT_SECONDS = args.rtt_ms / 1000
 
     faulthandler.dump_traceback_later(60, repeat=True)  # 卡死时每 60s 打印所有协程栈
-    print(f"Euler OneBot 性能基准  |  Python {sys.version.split()[0]}  |  {platform.platform()}", flush=True)
+    print(f"HiroCoreBot 性能基准  |  Python {sys.version.split()[0]}  |  {platform.platform()}", flush=True)
     try:
         with open("/proc/cpuinfo", encoding="utf-8") as f:
             for line in f:
@@ -801,9 +801,9 @@ async def main() -> None:
     print(f"CPU 核心数: {os.cpu_count()}")
     print(f"API workers: {API_WORKERS}  |  模拟 QQ RTT: {args.rtt_ms:g}ms")
 
-    Logger.create("euler", "WARNING", use_nf=False)  # 基准默认 WARNING,避免日志干扰
+    Logger.create("hirocorebot", "WARNING", use_nf=False)  # 基准默认 WARNING,避免日志干扰
     quiet_library_logs()
-    tmpdir = tempfile.mkdtemp(prefix="eulerob_bench_")
+    tmpdir = tempfile.mkdtemp(prefix="hirocorebot_bench_")
     db_path = _guard_tmp_path(os.path.join(tmpdir, "bench.db"), suffix=".db")
     cache_path = _guard_tmp_path(os.path.join(tmpdir, "cache.json"), suffix=".json")
     await im.info_mgr.init(path=db_path, migrate_from=cache_path)

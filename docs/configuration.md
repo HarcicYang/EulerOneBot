@@ -1,6 +1,6 @@
 # 配置
 
-Euler OneBot 首次启动时会生成 `appconfig.json`。修改后需要重启进程。
+HiroCoreBot 首次启动时会生成 `appconfig.json`。修改后需要重启进程。
 
 仓库中的 `appconfig.schema.json` 由 `BotConfig` 自动生成。保留配置文件开头的 `$schema` 字段后，编辑器可以提供补全和校验。模型变更后可运行：
 

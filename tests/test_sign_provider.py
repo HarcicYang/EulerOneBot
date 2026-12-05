@@ -5,10 +5,10 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
-from lagrange import Lagrange
-from lagrange.info.app import app_list
+from hiro import Hiro
+from hiro.info.app import app_list
 
-from euleronebot.utils.sign_provider import _MODULE_NAME, load_sign_provider
+from hirocorebot.utils.sign_provider import load_sign_provider
 
 PROVIDER_SOURCE = "\n".join(
     [
@@ -28,9 +28,10 @@ def write_provider(tmp_path: Path) -> str:
 
 
 def test_loader_returns_factory_and_reloads_module_under_fixed_name(tmp_path):
+    module_name = "hirocorebot.custom_sign_provider"
     path = write_provider(tmp_path)
     factory = load_sign_provider(path, "make_sign_provider")
-    assert sys.modules[_MODULE_NAME].__file__ == path
+    assert sys.modules[module_name].__file__ == path
 
     get_sign = factory(None, 123, "00" * 16, "V1_LNX_NQ_3.2.26_46494_GW_B")
     assert asyncio.run(get_sign("MessageSvc.PbSendMsg", 1, b"\x00")) == {
@@ -40,10 +41,10 @@ def test_loader_returns_factory_and_reloads_module_under_fixed_name(tmp_path):
     }
 
     Path(path).write_text(PROVIDER_SOURCE.replace("def make_sign_provider", "def other"), encoding="utf-8")
-    first = sys.modules[_MODULE_NAME]
+    first = sys.modules[module_name]
     with pytest.raises(AttributeError):
         load_sign_provider(path, "make_sign_provider")
-    assert sys.modules[_MODULE_NAME] is not first
+    assert sys.modules[module_name] is not first
 
 
 def test_loader_surfaces_missing_file_entry_and_syntax_errors(tmp_path):
@@ -83,7 +84,7 @@ class FakeInfoManager:
         return False
 
 
-def drive_hiroqq(monkeypatch, factory, sign_url):
+def drive_hiro(monkeypatch, factory, sign_url):
     captured: dict[str, Any] = {}
     seen: dict[str, Any] = {}
 
@@ -97,9 +98,9 @@ def drive_hiroqq(monkeypatch, factory, sign_url):
 
         return traced
 
-    monkeypatch.setattr("lagrange.Client", FakeClient)
-    monkeypatch.setattr("lagrange.InfoManager", FakeInfoManager)
-    lag = Lagrange(
+    monkeypatch.setattr("hiro.Client", FakeClient)
+    monkeypatch.setattr("hiro.InfoManager", FakeInfoManager)
+    hiro = Hiro(
         3672492480,
         "linux",
         sign_url,
@@ -112,8 +113,8 @@ def drive_hiroqq(monkeypatch, factory, sign_url):
         captured["client"] = client
         return True
 
-    lag.login = fake_login  # type: ignore[method-assign]
-    asyncio.run(lag.run())
+    hiro.login = fake_login  # type: ignore[method-assign]
+    asyncio.run(hiro.run())
     return seen, captured
 
 
@@ -124,7 +125,7 @@ def test_custom_provider_receives_live_context_and_reaches_client(monkeypatch):
 
         return get_sign
 
-    seen, captured = drive_hiroqq(monkeypatch, factory, "https://sign.example.com/api/sign/sec-sign")
+    seen, captured = drive_hiro(monkeypatch, factory, "https://sign.example.com/api/sign/sec-sign")
     url, uin, guid, qua = seen["args"]
 
     assert url == "https://sign.example.com/api/sign/sec-sign"

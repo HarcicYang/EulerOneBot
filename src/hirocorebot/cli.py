@@ -6,12 +6,12 @@ from collections.abc import Sequence
 
 from pydantic import ValidationError
 
-from euleronebot import Adapter, LagrangeProtocol, setup
-from euleronebot.versions import VERSION
+from hirocorebot import Adapter, HiroProtocol, setup
+from hirocorebot.versions import VERSION
 
 
 def _build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="euler.onebot", description="EulerOneBot OneBot v11 service")
+    parser = argparse.ArgumentParser(prog="hiro.onebot", description="HiroCoreBot OneBot v11 service")
     parser.add_argument("--version", action="version", version=f"%(prog)s {VERSION}")
     return parser
 
@@ -27,8 +27,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(exc)
         return 1
 
-    logger.info("Euler OneBot")
+    logger.info("HiroCoreBot")
     adapter = Adapter(impls=cfg.connections, access_token=cfg.access_token)
-    protocol = LagrangeProtocol(cfg, adapter)
+    protocol = HiroProtocol(cfg, adapter)
     asyncio.run(protocol.run())
     return 0

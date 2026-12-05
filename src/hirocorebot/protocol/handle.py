@@ -11,16 +11,16 @@ from typing import (
     runtime_checkable,
 )
 
-from lagrange import Client, Lagrange
-from lagrange.client.events import BaseEvent
-from lagrange.client.events.friend import (
+from hiro import Client, Hiro
+from hiro.client.events import BaseEvent
+from hiro.client.events.friend import (
     FriendAddNotify,
     FriendMessage,
     FriendPoke,
     FriendRecall,
     FriendRequest,
 )
-from lagrange.client.events.group import (
+from hiro.client.events.group import (
     GroupAdminChange,
     GroupMemberJoined,
     GroupMemberJoinRequest,
@@ -31,7 +31,7 @@ from lagrange.client.events.group import (
     GroupReaction,
     GroupRecall,
 )
-from lagrange.client.events.service import ClientOffline, ClientOnline, ServerKick
+from hiro.client.events.service import ClientOffline, ClientOnline, ServerKick
 
 from ..hyperogger import Logger
 from ..onebot import Adapter as OneBotAdapter
@@ -40,23 +40,23 @@ from ..utils.infomgr import MsgInfo, info_mgr
 from ..utils.transformer import to_onebot_msg
 
 if TYPE_CHECKING:
-    from . import LagrangeProtocol
+    from . import HiroProtocol
 else:
-    LagrangeProtocol = Any
+    HiroProtocol = Any
 
-__all__ = ["LagrangeEventHandler"]
+__all__ = ["HiroEventHandler"]
 
-logger = Logger.fetch("euler").name_custom("euler.protocol.handle")
-LagrangeEvent = BaseEvent
+logger = Logger.fetch("hirocorebot").name_custom("hirocorebot.protocol.handle")
+HiroEvent = BaseEvent
 F = TypeVar("F", bound=Callable[..., object])
 
 
 class HandlerHook:
     def __init__(self, raw_func: "RegisteredHandler | None" = None):
-        self.handler: LagrangeEventHandler | None = None
+        self.handler: HiroEventHandler | None = None
         self.raw_func = raw_func
 
-    def set_handler(self, handler: "LagrangeEventHandler") -> None:
+    def set_handler(self, handler: "HiroEventHandler") -> None:
         self.handler = handler
         if self.raw_func:
             self.raw_func.handler_hook.set_handler(handler)
@@ -68,11 +68,11 @@ class HandlerHook:
 
 @runtime_checkable
 class RegisteredHandler(Protocol):
-    ev_type: type[LagrangeEvent]
+    ev_type: type[HiroEvent]
     handler_hook: HandlerHook
 
 
-def on(ev_type: type[LagrangeEvent]) -> Callable[[F], F]:
+def on(ev_type: type[HiroEvent]) -> Callable[[F], F]:
     def dec(func: F) -> F:
         cast(RegisteredHandler, func).ev_type = ev_type
         cast(RegisteredHandler, func).handler_hook = HandlerHook()
@@ -90,10 +90,10 @@ def on(ev_type: type[LagrangeEvent]) -> Callable[[F], F]:
     return dec
 
 
-class LagrangeEventHandler:
-    def __init__(self, onebot_adapter: OneBotAdapter, lag: Lagrange, protocol: LagrangeProtocol):
+class HiroEventHandler:
+    def __init__(self, onebot_adapter: OneBotAdapter, hiro: Hiro, protocol: HiroProtocol):
         self.adapter = onebot_adapter
-        self.lag = lag
+        self.hiro = hiro
         self.info_updated = False
         self.protocol = protocol
 
@@ -116,7 +116,7 @@ class LagrangeEventHandler:
             func = getattr(attr, "__func__", attr)
             if isinstance(func, RegisteredHandler):
                 func.handler_hook.set_handler(self)
-                self.lag.subscribe(func.ev_type, self._make_safe(attr))  # type: ignore
+                self.hiro.subscribe(func.ev_type, self._make_safe(attr))  # type: ignore
 
     @on(ClientOnline)
     async def online_handler(self, client: Client, _event: ClientOnline) -> None:
@@ -141,7 +141,7 @@ class LagrangeEventHandler:
 
     @on(GroupMessage)
     async def grp_msg_handler(self, client: Client, event: GroupMessage) -> None:
-        if event.uin == self.lag.client.uin or len(event.msg_chain) == 0:
+        if event.uin == self.hiro.client.uin or len(event.msg_chain) == 0:
             return
         logger.info(f"[Group] {event.grp_name}({event.grp_id}): @{event.nickname}({event.uin}): {event.msg}")
         if not await info_mgr.uid_mgr.is_exist(event.uid):
@@ -159,7 +159,7 @@ class LagrangeEventHandler:
             role = "member"
         ev = onebot_events.GroupMessageEvent(
             time=event.time,
-            self_id=self.lag.client.uin,
+            self_id=self.hiro.client.uin,
             message_id=await info_mgr.msgid_mgr.add(
                 MsgInfo(
                     raw_msg=event.msg_chain,
@@ -193,15 +193,15 @@ class LagrangeEventHandler:
 
     @on(FriendMessage)
     async def pri_msg_handler(self, _client: Client, event: FriendMessage) -> None:
-        if event.from_uin == self.lag.client.uin or len(event.msg_chain) == 0:
+        if event.from_uin == self.hiro.client.uin or len(event.msg_chain) == 0:
             return
         logger.info(f"[Friend] {event.from_uin} -> {event.to_uin}: {event.msg}")
         if not await info_mgr.uid_mgr.is_exist(event.from_uid):
             await info_mgr.uid_mgr.add(event.from_uid, event.from_uin)
-        user_info = await self.lag.client.get_user_info(event.from_uid)
+        user_info = await self.hiro.client.get_user_info(event.from_uid)
         ev = onebot_events.PrivateMessageEvent(
             time=event.timestamp,
-            self_id=self.lag.client.uin,
+            self_id=self.hiro.client.uin,
             message_id=await info_mgr.msgid_mgr.add(
                 MsgInfo(
                     raw_msg=event.msg_chain,
@@ -242,7 +242,7 @@ class LagrangeEventHandler:
             group_id=event.grp_id,
             message_id=msgid,
             operator_id=opt_uin,
-            self_id=self.lag.client.uin,
+            self_id=self.hiro.client.uin,
             time=event.time,
             user_id=real_info.uin,
         )
@@ -250,7 +250,7 @@ class LagrangeEventHandler:
 
     @on(FriendRecall)
     async def pri_recall_handler(self, _client: Client, event: FriendRecall) -> None:
-        if event.from_uin == self.lag.client.uin:
+        if event.from_uin == self.hiro.client.uin:
             return
         logger.info(f"[Friend] {event.from_uin} -> {event.to_uin}: message {event.seq} had been deleted")
         msgid = await info_mgr.msgid_mgr.search(MsgInfo(scene_id=event.from_uin, scene_type="user", seq=event.seq))
@@ -258,7 +258,7 @@ class LagrangeEventHandler:
             return
         ev = onebot_events.FriendRecallEvent(
             message_id=msgid,
-            self_id=self.lag.client.uin,
+            self_id=self.hiro.client.uin,
             time=event.timestamp,
             user_id=event.from_uin,
         )
@@ -279,7 +279,7 @@ class LagrangeEventHandler:
             duration=event.duration,
             group_id=event.grp_id,
             operator_id=opt_uin,
-            self_id=self.lag.client.uin,
+            self_id=self.hiro.client.uin,
             sub_type="lift_ban" if event.duration == 0 else "ban",
             time=round(time.time()),
             user_id=uin,
@@ -295,7 +295,7 @@ class LagrangeEventHandler:
         try:
             uin = await info_mgr.uid_mgr.from_uid(event.uid)
         except ValueError:
-            rs = await self.lag.client.get_grp_member_info(grp_id=event.grp_id, uid=event.uid)
+            rs = await self.hiro.client.get_grp_member_info(grp_id=event.grp_id, uid=event.uid)
             uin = rs.body[0].account.uin or 0
             if uin:
                 await info_mgr.uid_mgr.add(event.uid, uin)
@@ -308,7 +308,7 @@ class LagrangeEventHandler:
         ev = onebot_events.GroupIncreaseEvent(
             group_id=event.grp_id,
             operator_id=opt_uin,
-            self_id=self.lag.client.uin,
+            self_id=self.hiro.client.uin,
             sub_type=sub_type,
             time=round(time.time()),
             user_id=uin,
@@ -321,7 +321,7 @@ class LagrangeEventHandler:
     #     ev = onebot_events.GroupIncreaseEvent(
     #         group_id=event.grp_id,
     #         operator_id=event.invitor_uin,
-    #         self_id=self.lag.client.uin,
+    #         self_id=self.hiro.client.uin,
     #         sub_type="invite",
     #         time=round(time.time()),
     #         user_id=event.uin,
@@ -352,7 +352,7 @@ class LagrangeEventHandler:
         ev = onebot_events.GroupDecreaseEvent(
             group_id=event.uin,
             operator_id=opt_uin,
-            self_id=self.lag.client.uin,
+            self_id=self.hiro.client.uin,
             sub_type=tp,
             time=round(time.time()),
             user_id=await info_mgr.uid_mgr.from_uid(event.uid),
@@ -363,7 +363,7 @@ class LagrangeEventHandler:
     async def poke_handler(self, _client: Client, event: GroupNudge) -> None:
         ev = onebot_events.GroupPokeEvent(
             time=round(time.time()),
-            self_id=self.lag.client.uin,
+            self_id=self.hiro.client.uin,
             group_id=event.grp_id,
             user_id=event.sender_uin,
             target_id=event.target_uin,
@@ -372,7 +372,7 @@ class LagrangeEventHandler:
 
     @on(FriendPoke)
     async def friend_poke_handler(self, _client: Client, event: FriendPoke) -> None:
-        if event.from_uin == self.lag.client.uin:
+        if event.from_uin == self.hiro.client.uin:
             return
         target_id = event.target_uin
         if not target_id and event.target_uid:
@@ -382,7 +382,7 @@ class LagrangeEventHandler:
                 target_id = 0
         ev = onebot_events.FriendPokeEvent(
             time=event.timestamp or round(time.time()),
-            self_id=self.lag.client.uin,
+            self_id=self.hiro.client.uin,
             user_id=event.from_uin or event.sender_uin,
             target_id=target_id,
         )
@@ -417,7 +417,7 @@ class LagrangeEventHandler:
             )
         ev = onebot_events.ReactionEvent(
             time=round(time.time()),
-            self_id=self.lag.client.uin,
+            self_id=self.hiro.client.uin,
             notice_type=self.protocol.cfg.event_compatibility.reaction_event_type,
             message_id=msgid,
             operator_id=uin,
@@ -431,7 +431,7 @@ class LagrangeEventHandler:
 
     @on(GroupMemberJoinRequest)
     async def join_req_handler(self, _client: Client, event: GroupMemberJoinRequest) -> None:
-        rev = await self.lag.client.fetch_grp_request()
+        rev = await self.hiro.client.fetch_grp_request()
         req = None
         for i in rev.requests:
             if i.event_type == 1 and i.group.grp_id == event.grp_id and i.target.uid == event.uid:
@@ -445,7 +445,7 @@ class LagrangeEventHandler:
         flag = await info_mgr.req_mgr.set_group(grp_id=req.group.grp_id, seq=req.seq, ev_type=req.event_type)
         ev = onebot_events.GroupRequestEvent(
             time=round(time.time()),
-            self_id=self.lag.client.uin,
+            self_id=self.hiro.client.uin,
             sub_type="add" if not event.invitor_uid else "invite",
             group_id=req.group.grp_id,
             user_id=uin,
@@ -463,7 +463,7 @@ class LagrangeEventHandler:
 
         ev = onebot_events.GroupAdminEvent(
             time=round(time.time()),
-            self_id=self.lag.client.uin,
+            self_id=self.hiro.client.uin,
             sub_type="set" if event.is_set else "unset",
             group_id=event.grp_id,
             user_id=uin,
@@ -472,12 +472,12 @@ class LagrangeEventHandler:
 
     @on(FriendRequest)
     async def friend_req_handler(self, _client: Client, event: FriendRequest) -> None:
-        if event.from_uid == self.lag.client.uid:
+        if event.from_uid == self.hiro.client.uid:
             return
         flag = event.from_uid
         ev = onebot_events.FriendRequestEvent(
             time=round(time.time()),
-            self_id=self.lag.client.uin,
+            self_id=self.hiro.client.uin,
             user_id=event.from_uin,
             comment=event.message,
             flag=flag,
@@ -489,7 +489,7 @@ class LagrangeEventHandler:
         if event.status == 3:
             ev = onebot_events.FriendAddEvent(
                 time=event.timestamp,
-                self_id=self.lag.client.uin,
-                user_id=event.from_uin if event.from_uin != self.lag.client.uin else event.to_uin,
+                self_id=self.hiro.client.uin,
+                user_id=event.from_uin if event.from_uin != self.hiro.client.uin else event.to_uin,
             )
             await self.adapter.trigger(ev)

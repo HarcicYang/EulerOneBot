@@ -316,7 +316,7 @@
       "type": "string"
     }
   },
-  "title": "BotConfig",
+  "title": "HiroCoreBot Config",
   "type": "object",
   "$id": "./appconfig.schema.json"
 }

@@ -24,7 +24,7 @@ else:
     ADAPTER_CONFIG = Any
     FORWARD_WEBSOCKET_CONFIG = Any
 
-logger = Logger.fetch("euler").name_custom("euler.onebot")
+logger = Logger.fetch("hirocorebot").name_custom("hirocorebot.onebot")
 
 
 def _summarize_validation_error(e: ValidationError, raw: dict, known_actions: set[str]) -> str:

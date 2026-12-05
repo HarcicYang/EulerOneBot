@@ -10,25 +10,37 @@ from functools import partial
 from typing import TYPE_CHECKING, Any, Literal, Self
 
 import aiosqlite
-from lagrange import Client
+from hiro import Client
 from pydantic import BaseModel
 
 from ..hyperogger import Logger
 from . import with_retry
 
 if TYPE_CHECKING:
-    from lagrange.client.message.elems import ForwardNode
-    from lagrange.client.message.types import Element
+    from hiro.client.message.elems import ForwardNode
+    from hiro.client.message.types import Element
 
     RawElement = Element | ForwardNode
 else:
     RawElement = Any
 
 
-logger = Logger.fetch("euler").name_custom("euler.utils.infomgr")
+logger = Logger.fetch("hirocorebot").name_custom("hirocorebot.utils.infomgr")
 
-_DB_FILE = "euleronebot.db"
-_CACHE_FILE = "cache.json"
+
+def _migrate_legacy_database(target: str) -> None:
+    legacy = "euleronebot.db"
+    if os.path.exists(target) or not os.path.exists(legacy):
+        return
+
+    source = sqlite3.connect(legacy)
+    destination = sqlite3.connect(target)
+    try:
+        source.backup(destination)
+    finally:
+        destination.close()
+        source.close()
+    logger.info(f"已将 {legacy} 迁移至 {target},原文件保留")
 
 
 class MsgInfo(BaseModel):
@@ -299,10 +311,13 @@ class InfoManager:
             raise RuntimeError("InfoManager 尚未初始化,请先 await info_mgr.init()")
         return self.db
 
-    async def init(self, path: str | None = None, migrate_from: str = _CACHE_FILE) -> Self:
+    async def init(self, path: str | None = None, migrate_from: str = "cache.json") -> Self:
         if self.db is not None:
             return self
-        self.db = await aiosqlite.connect(path or _DB_FILE)
+        db_path = path or "hirocorebot.db"
+        if path is None:
+            _migrate_legacy_database(db_path)
+        self.db = await aiosqlite.connect(db_path)
         self.db.row_factory = sqlite3.Row
         await self.db.execute("PRAGMA journal_mode=WAL")
         await self._create_tables()

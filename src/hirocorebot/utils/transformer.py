@@ -4,11 +4,11 @@ from typing import TYPE_CHECKING, Any, cast
 from urllib.parse import unquote, urlparse
 
 import httpx
-from lagrange import Client
-from lagrange.client.events.friend import FriendMessage
-from lagrange.client.events.group import GroupMessage
-from lagrange.client.message import elems
-from lagrange.client.message.types import Element as LgrElement
+from hiro import Client
+from hiro.client.events.friend import FriendMessage
+from hiro.client.events.group import GroupMessage
+from hiro.client.message import elems
+from hiro.client.message.types import Element as HiroElement
 
 from ..hyperogger import Logger
 from ..onebot import events as onebot_events
@@ -22,15 +22,15 @@ RPS_FACE_ID = 359
 DICE_FACE_ID = 358
 
 if TYPE_CHECKING:
-    from ..protocol import LagrangeProtocol
+    from ..protocol import HiroProtocol
 else:
-    LagrangeProtocol = Any
+    HiroProtocol = Any
 
-logger = Logger.fetch("euler").name_custom("euler.transformer")
+logger = Logger.fetch("hirocorebot").name_custom("hirocorebot.transformer")
 
 
 async def to_onebot_msg(
-    adp: LagrangeProtocol,
+    adp: HiroProtocol,
     event: GroupMessage | FriendMessage | None = None,
     msg: MsgInfo | None = None,
 ) -> list[seg.SegmentUnion]:
@@ -108,7 +108,7 @@ async def to_onebot_msg(
                 if isinstance(event, GroupMessage):
                     ev = onebot_events.GroupFileUploadEvent(
                         time=event.time,
-                        self_id=adp.lag.client.uin,
+                        self_id=adp.hiro.client.uin,
                         group_id=event.grp_id,
                         user_id=event.uin,
                         file=FileInfo(
@@ -119,7 +119,7 @@ async def to_onebot_msg(
                 elif isinstance(event, FriendMessage):
                     ev = onebot_events.FriendFileUploadEvent(
                         time=event.timestamp,
-                        self_id=adp.lag.client.uin,
+                        self_id=adp.hiro.client.uin,
                         user_id=event.from_uin,
                         file=FileInfo(
                             id=i.file_uuid or "",
@@ -188,10 +188,10 @@ async def to_onebot_msg(
     return new
 
 
-async def to_lagrange_msg(
-    msg: list[seg.SegmentUnion], lgrc: Client, target: TargetInfo
-) -> list[LgrElement | elems.ForwardNode]:
-    new: list[LgrElement | elems.ForwardNode] = []
+async def to_hiro_msg(
+    msg: list[seg.SegmentUnion], hiro_client: Client, target: TargetInfo
+) -> list[HiroElement | elems.ForwardNode]:
+    new: list[HiroElement | elems.ForwardNode] = []
     for i in msg:
         if isinstance(i, seg.Text):
             new.append(elems.Text(text=i.data.text))
@@ -209,9 +209,9 @@ async def to_lagrange_msg(
                     logger.warning(f"未知 uin {qq},已跳过 at 段")
                     continue
                 try:
-                    info = await lgrc.get_user_info(uid)
+                    info = await hiro_client.get_user_info(uid)
                 except AttributeError:
-                    info = await lgrc.get_user_info(qq)
+                    info = await hiro_client.get_user_info(qq)
                 new.append(elems.At(text=f"@{info.name}", uin=qq, uid=uid))
         elif isinstance(i, seg.Reply):
             msgid = int(i.data.id)
@@ -253,7 +253,7 @@ async def to_lagrange_msg(
         elif isinstance(i, seg.Node):
             new.append(
                 elems.ForwardNode(
-                    content=await to_lagrange_msg(i.data.content, lgrc, target),  # type: ignore
+                    content=await to_hiro_msg(i.data.content, hiro_client, target),  # type: ignore
                     sender_uin=int(i.data.user_id),
                     sender_nick=i.data.nickname,
                 )
@@ -265,7 +265,7 @@ async def to_lagrange_msg(
                     elems.MulitMsg(
                         messages=cast(
                             list[elems.ForwardNode],
-                            cast(object, await to_lagrange_msg(content, lgrc, target)),
+                            cast(object, await to_hiro_msg(content, hiro_client, target)),
                         )
                     )
                 )
@@ -290,11 +290,11 @@ async def to_lagrange_msg(
                     if response is None:
                         continue
                     if target.target == "group":
-                        img = await lgrc.upload_grp_image(
+                        img = await hiro_client.upload_grp_image(
                             grp_id=target.id, is_emoji=i.data.is_emoji, image=io.BytesIO(response.content)
                         )
                     else:
-                        img = await lgrc.upload_friend_image(
+                        img = await hiro_client.upload_friend_image(
                             uid=await info_mgr.uid_mgr.from_uin(target.id),
                             is_emoji=i.data.is_emoji,
                             image=io.BytesIO(response.content),
@@ -302,9 +302,9 @@ async def to_lagrange_msg(
             elif scheme == "file":
                 with open(path, "rb") as f:
                     if target.target == "group":
-                        img = await lgrc.upload_grp_image(grp_id=target.id, is_emoji=i.data.is_emoji, image=f)
+                        img = await hiro_client.upload_grp_image(grp_id=target.id, is_emoji=i.data.is_emoji, image=f)
                     else:
-                        img = await lgrc.upload_friend_image(
+                        img = await hiro_client.upload_friend_image(
                             uid=await info_mgr.uid_mgr.from_uin(target.id),
                             is_emoji=i.data.is_emoji,
                             image=f,
@@ -313,9 +313,13 @@ async def to_lagrange_msg(
                 data = i.data.file.removeprefix("base64://")
                 img = base64.b64decode(data)
                 if target.target == "group":
-                    img = await lgrc.upload_grp_image(grp_id=target.id, is_emoji=i.data.is_emoji, image=io.BytesIO(img))
+                    img = await hiro_client.upload_grp_image(
+                        grp_id=target.id,
+                        is_emoji=i.data.is_emoji,
+                        image=io.BytesIO(img),
+                    )
                 else:
-                    img = await lgrc.upload_friend_image(
+                    img = await hiro_client.upload_friend_image(
                         uid=await info_mgr.uid_mgr.from_uin(target.id),
                         is_emoji=i.data.is_emoji,
                         image=io.BytesIO(img),
@@ -331,25 +335,28 @@ async def to_lagrange_msg(
                 async with httpx.AsyncClient() as cli:
                     response = await cli.get(url.geturl())
                     if target.target == "group":
-                        voice = await lgrc.upload_grp_audio(grp_id=target.id, voice=io.BytesIO(response.content))
+                        voice = await hiro_client.upload_grp_audio(grp_id=target.id, voice=io.BytesIO(response.content))
                     else:
-                        voice = await lgrc.upload_friend_audio(
+                        voice = await hiro_client.upload_friend_audio(
                             uid=await info_mgr.uid_mgr.from_uin(target.id),
                             voice=io.BytesIO(response.content),
                         )
             elif scheme == "file":
                 with open(path, "rb") as f:
                     if target.target == "group":
-                        voice = await lgrc.upload_grp_audio(grp_id=target.id, voice=f)
+                        voice = await hiro_client.upload_grp_audio(grp_id=target.id, voice=f)
                     else:
-                        voice = await lgrc.upload_friend_audio(uid=await info_mgr.uid_mgr.from_uin(target.id), voice=f)
+                        voice = await hiro_client.upload_friend_audio(
+                            uid=await info_mgr.uid_mgr.from_uin(target.id),
+                            voice=f,
+                        )
             elif scheme == "base64":
                 data = i.data.file.removeprefix("base64://")
                 voice = base64.b64decode(data)
                 if target.target == "group":
-                    voice = await lgrc.upload_grp_audio(grp_id=target.id, voice=io.BytesIO(voice))
+                    voice = await hiro_client.upload_grp_audio(grp_id=target.id, voice=io.BytesIO(voice))
                 else:
-                    voice = await lgrc.upload_friend_audio(
+                    voice = await hiro_client.upload_friend_audio(
                         uid=await info_mgr.uid_mgr.from_uin(target.id), voice=io.BytesIO(voice)
                     )
             else:
@@ -366,25 +373,25 @@ async def to_lagrange_msg(
                     if response.status_code != 200:
                         continue
                     if target.target == "group":
-                        video = await lgrc.upload_grp_video(io.BytesIO(response.content), target.id)
+                        video = await hiro_client.upload_grp_video(io.BytesIO(response.content), target.id)
                     else:
-                        video = await lgrc.upload_friend_video(
+                        video = await hiro_client.upload_friend_video(
                             io.BytesIO(response.content),
                             await info_mgr.uid_mgr.from_uin(target.id),
                         )
             elif scheme == "file":
                 with open(path, "rb") as f:
                     if target.target == "group":
-                        video = await lgrc.upload_grp_video(f, target.id)
+                        video = await hiro_client.upload_grp_video(f, target.id)
                     else:
-                        video = await lgrc.upload_friend_video(f, await info_mgr.uid_mgr.from_uin(target.id))
+                        video = await hiro_client.upload_friend_video(f, await info_mgr.uid_mgr.from_uin(target.id))
             elif scheme == "base64":
                 data = i.data.file.removeprefix("base64://")
                 video = base64.b64decode(data)
                 if target.target == "group":
-                    video = await lgrc.upload_grp_video(io.BytesIO(video), target.id)
+                    video = await hiro_client.upload_grp_video(io.BytesIO(video), target.id)
                 else:
-                    video = await lgrc.upload_friend_video(
+                    video = await hiro_client.upload_friend_video(
                         io.BytesIO(video), await info_mgr.uid_mgr.from_uin(target.id)
                     )
             else:

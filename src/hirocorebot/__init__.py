@@ -3,10 +3,10 @@ from pathlib import Path
 from .config import BotConfig, load_config
 from .hyperogger import Logger
 from .onebot import Adapter
-from .protocol import LagrangeProtocol
+from .protocol import HiroProtocol
 from .versions import NAME, VERSION
 
-__all__ = ["NAME", "VERSION", "Adapter", "LagrangeProtocol", "setup"]
+__all__ = ["NAME", "VERSION", "Adapter", "HiroProtocol", "setup"]
 
 
 def setup() -> tuple[Logger, BotConfig]:
@@ -20,6 +20,6 @@ def setup() -> tuple[Logger, BotConfig]:
         config_file = cwd_config if cwd_config.exists() and not binary_config.exists() else binary_config
 
     cfg = load_config(str(config_file))
-    logger = Logger.create("euler", cfg.log_level, use_nf=cfg.log_nf)
+    logger = Logger.create("hirocorebot", cfg.log_level, use_nf=cfg.log_nf)
     logger.set_handler()
-    return logger.name_custom("euler.main"), cfg
+    return logger.name_custom("hirocorebot.main"), cfg

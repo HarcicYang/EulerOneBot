@@ -4,10 +4,10 @@ from typing import Any, cast
 
 import pytest
 
-from euleronebot.config import BotConfig, ForwardWebsocketConfig
-from euleronebot.onebot import Adapter
-from euleronebot.protocol import LagrangeProtocol
-from euleronebot.utils import infomgr as im
+from hirocorebot.config import BotConfig, ForwardWebsocketConfig
+from hirocorebot.onebot import Adapter
+from hirocorebot.protocol import HiroProtocol
+from hirocorebot.utils import infomgr as im
 
 PROVIDER_SOURCE = "\n".join(
     [
@@ -32,7 +32,7 @@ class FakeClient:
         self.cleared = True
 
 
-class FakeLag:
+class FakeHiro:
     def __init__(self, exc: BaseException | None = None):
         self.client = FakeClient()
         self._exc = exc
@@ -42,24 +42,24 @@ class FakeLag:
             raise self._exc
 
 
-async def make_protocol(tmp_path, lag_exc: BaseException | None = None) -> LagrangeProtocol:
-    protocol = LagrangeProtocol(BotConfig(login={"uin": 1}), Adapter(impls=[]))
-    protocol.lag = cast(Any, FakeLag(lag_exc))
+async def make_protocol(tmp_path, hiro_exc: BaseException | None = None) -> HiroProtocol:
+    protocol = HiroProtocol(BotConfig(login={"uin": 1}), Adapter(impls=[]))
+    protocol.hiro = cast(Any, FakeHiro(hiro_exc))
     await im.info_mgr.init(path=str(tmp_path / "test.db"), migrate_from=str(tmp_path / "cache.json"))
     return protocol
 
 
-@pytest.mark.parametrize("lag_exc", [None, KeyboardInterrupt])
-def test_protocol_run_cleans_tasks_database_and_client_on_exit(tmp_path, lag_exc):
+@pytest.mark.parametrize("hiro_exc", [None, KeyboardInterrupt])
+def test_protocol_run_cleans_tasks_database_and_client_on_exit(tmp_path, hiro_exc):
     async def main():
-        exc = None if lag_exc is None else lag_exc()
-        protocol = await make_protocol(tmp_path, lag_exc=exc)
+        exc = None if hiro_exc is None else hiro_exc()
+        protocol = await make_protocol(tmp_path, hiro_exc=exc)
         await protocol.run()
 
         assert all(task.done() for task in protocol._tasks)
         assert im.info_mgr.db is None
-        if lag_exc is not None:
-            assert cast(Any, protocol.lag.client).cleared is True
+        if hiro_exc is not None:
+            assert cast(Any, protocol.hiro.client).cleared is True
 
     run(main())
 
@@ -111,7 +111,7 @@ def test_lifecycle_events_disable_once_and_mark_connections_online():
 
     async def main():
         adapter = RecordingAdapter()
-        protocol = LagrangeProtocol(BotConfig(login={"uin": 123}), cast(Any, adapter))
+        protocol = HiroProtocol(BotConfig(login={"uin": 123}), cast(Any, adapter))
         assert protocol.status.online is False
 
         await protocol.emit_lifecycle("disable")
@@ -124,15 +124,15 @@ def test_lifecycle_events_disable_once_and_mark_connections_online():
     run(main())
 
 
-def test_default_signer_url_embeds_token_and_uses_hiroqq_signer():
+def test_default_signer_url_embeds_token_and_uses_hiro_signer():
     cfg = BotConfig(login={"uin": 123, "signer_url": "https://sign.example.com", "signer_token": "tok"})
-    protocol = LagrangeProtocol(cfg, Adapter(impls=[]))
+    protocol = HiroProtocol(cfg, Adapter(impls=[]))
 
-    assert protocol.lag._custom_sign_provider is None
-    assert protocol.lag._sign_url == "https://tok@sign.example.com/api/sign/sec-sign"
+    assert protocol.hiro._custom_sign_provider is None
+    assert protocol.hiro._sign_url == "https://tok@sign.example.com/api/sign/sec-sign"
 
 
-def test_custom_sign_provider_is_loaded_and_reused_when_lagrange_is_rebuilt(tmp_path):
+def test_custom_sign_provider_is_loaded_and_reused_when_hiro_is_rebuilt(tmp_path):
     path = tmp_path / "provider.py"
     path.write_text(PROVIDER_SOURCE, encoding="utf-8")
     cfg = BotConfig(
@@ -143,17 +143,17 @@ def test_custom_sign_provider_is_loaded_and_reused_when_lagrange_is_rebuilt(tmp_
             "sign_provider_entry": "make_sign_provider",
         }
     )
-    protocol = LagrangeProtocol(cfg, Adapter(impls=[]))
-    factory = cast(Any, protocol.lag._custom_sign_provider)
+    protocol = HiroProtocol(cfg, Adapter(impls=[]))
+    factory = cast(Any, protocol.hiro._custom_sign_provider)
     assert callable(factory)
 
-    get_sign = factory(protocol.lag._sign_url, 123, "00" * 16, "V1_LNX_NQ_3.2.26_46494_GW_B")
+    get_sign = factory(protocol.hiro._sign_url, 123, "00" * 16, "V1_LNX_NQ_3.2.26_46494_GW_B")
     assert asyncio.run(get_sign("MessageSvc.PbSendMsg", 1, b"\x00")) == {
         "sign": "ab" * 32,
         "token": "",
         "extra": "cd" * 8,
     }
 
-    rebuilt = protocol._build_lagrange()
+    rebuilt = protocol._build_hiro()
     assert rebuilt._custom_sign_provider is factory
     assert rebuilt.use_ipv6 is protocol.cfg.login.use_ipv6

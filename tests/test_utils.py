@@ -2,7 +2,7 @@ import asyncio
 
 import pytest
 
-from euleronebot.utils import with_retry
+from hirocorebot.utils import with_retry
 
 
 def run(coro):

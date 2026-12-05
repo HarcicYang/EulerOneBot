@@ -4,8 +4,8 @@ import traceback
 from collections.abc import Callable, Coroutine
 from typing import Any, Literal, NoReturn, cast
 
-from lagrange import Client, Lagrange
-from lagrange.client.events import BaseEvent
+from hiro import Client, Hiro
+from hiro.client.events import BaseEvent
 
 from ..config import BotConfig
 from ..hyperogger import Logger
@@ -13,15 +13,15 @@ from ..onebot import Adapter as OneBotAdapter
 from ..onebot import events as onebot_events
 from ..utils.infomgr import info_mgr
 from ..utils.sign_provider import SignFactory, load_sign_provider
-from .handle import LagrangeEventHandler
-from .impl import LagrangeImpl
+from .handle import HiroEventHandler
+from .impl import HiroImpl
 
-logger = Logger.fetch("euler").name_custom("euler.protocol")
-LagrangeEvent = type[BaseEvent]
-LagrangeHandler = Callable[["LagrangeProtocol", Client, LagrangeEvent], Coroutine[Any, Any, None]]
+logger = Logger.fetch("hirocorebot").name_custom("hirocorebot.protocol")
+HiroEvent = type[BaseEvent]
+HiroHandler = Callable[["HiroProtocol", Client, HiroEvent], Coroutine[Any, Any, None]]
 
 
-class LagrangeProtocol:
+class HiroProtocol:
     def __init__(self, cfg: BotConfig, onebot_adapter: OneBotAdapter):
         self.cfg = cfg
         self.adapter = onebot_adapter
@@ -29,12 +29,12 @@ class LagrangeProtocol:
         self._disable_sent = False
         self._tasks: list[asyncio.Task[None]] = []
         self._sign_provider = self._load_sign_provider()
-        self.lag = self._build_lagrange()
+        self.hiro = self._build_hiro()
 
-        self.lag.log.set_level("DEBUG")
+        self.hiro.log.set_level("DEBUG")
 
-        self.impl = LagrangeImpl(self.adapter, self.lag, self, api_workers=self.cfg.api_workers)
-        self.handler = LagrangeEventHandler(self.adapter, self.lag, self)
+        self.impl = HiroImpl(self.adapter, self.hiro, self, api_workers=self.cfg.api_workers)
+        self.handler = HiroEventHandler(self.adapter, self.hiro, self)
 
         self._relog_ev = asyncio.Event()
 
@@ -43,10 +43,10 @@ class LagrangeProtocol:
             return None
         return load_sign_provider(self.cfg.login.sign_provider_path, self.cfg.login.sign_provider_entry)
 
-    def _build_lagrange(self) -> Lagrange:
+    def _build_hiro(self) -> Hiro:
         protocol = "custom" if self.cfg.login.use_custom else self.cfg.login.protocol
         sign_path = "/api/sign" if protocol.startswith("android") else "/api/sign/sec-sign"
-        lag = Lagrange(
+        hiro = Hiro(
             self.cfg.login.uin,
             protocol,
             (self.cfg.login.signer_url + sign_path)
@@ -63,15 +63,15 @@ class LagrangeProtocol:
         if password:
 
             async def login_with_password(client: Client) -> bool:
-                if lag.im.sig_info.d2:
+                if hiro.im.sig_info.d2:
                     if not await client.register():
                         return await client.login(password)
                     return True
                 return await client.login(password)
 
-            lag.login = login_with_password
+            hiro.login = login_with_password
 
-        return lag
+        return hiro
 
     def _subscribe(self) -> None:
         self.impl.subscribe()
@@ -90,13 +90,13 @@ class LagrangeProtocol:
     async def _re_log(self) -> None:
         await self._cancel_tasks()
         # noinspection PyProtectedMember
-        del self.lag
-        self.lag = self._build_lagrange()
+        del self.hiro
+        self.hiro = self._build_hiro()
 
-        self.lag.log.set_level("DEBUG")
+        self.hiro.log.set_level("DEBUG")
 
-        self.impl.lag = self.lag
-        self.handler.lag = self.lag
+        self.impl.hiro = self.hiro
+        self.handler.hiro = self.hiro
         self._subscribe()
 
         self._relog_ev = asyncio.Event()
@@ -106,12 +106,12 @@ class LagrangeProtocol:
         self.status = onebot_events.BotStatus(online=online, good=self.status.good)
 
     def _self_id(self) -> int:
-        client = getattr(self.lag, "client", None)
+        client = getattr(self.hiro, "client", None)
         if client is not None:
             uin = getattr(client, "uin", 0)
             if uin:
                 return uin
-        return getattr(self.lag, "uin", 0)
+        return getattr(self.hiro, "uin", 0)
 
     async def emit_lifecycle(self, sub_type: Literal["enable", "disable", "connect"]) -> None:
         if sub_type == "disable":
@@ -150,28 +150,28 @@ class LagrangeProtocol:
             await self.emit_lifecycle("enable")
             while True:
 
-                async def run_lagrange() -> KeyboardInterrupt | None:
+                async def run_hiro() -> KeyboardInterrupt | None:
                     try:
-                        await self.lag.run()
+                        await self.hiro.run()
                     except KeyboardInterrupt as exc:
                         return exc
                     return None
 
-                lagrange = asyncio.create_task(run_lagrange())
+                hiro = asyncio.create_task(run_hiro())
                 relog = asyncio.create_task(self._relog_ev.wait())
                 try:
                     done, _ = await asyncio.wait(
-                        (lagrange, relog),
+                        (hiro, relog),
                         return_when=asyncio.FIRST_COMPLETED,
                     )
                 finally:
-                    for task in (lagrange, relog):
+                    for task in (hiro, relog):
                         if not task.done():
                             task.cancel()
-                    await asyncio.gather(lagrange, relog, return_exceptions=True)
+                    await asyncio.gather(hiro, relog, return_exceptions=True)
 
-                if lagrange in done:
-                    interrupt = lagrange.result()
+                if hiro in done:
+                    interrupt = hiro.result()
                     if interrupt is not None:
                         raise interrupt
                     break
@@ -179,7 +179,7 @@ class LagrangeProtocol:
                 await self._re_log()
         except (KeyboardInterrupt, asyncio.exceptions.CancelledError):
             # noinspection PyProtectedMember
-            self.lag.client._task_clear()
+            self.hiro.client._task_clear()
             logger.info("Program exited by user")
         else:
             logger.info("Program exited normally")

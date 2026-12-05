@@ -1,13 +1,13 @@
-# Euler OneBot
+# HiroCoreBot
 
-用 Python 实现的 OneBot 11 服务，协议层基于 [Hiro QQ](https://github.com/HarcicYang/hiro-qq)。
+HiroCoreBot 是一个 Python 机器人核心，当前提供 OneBot 11 服务，协议层基于 [Hiro QQ](https://github.com/HarcicYang/hiro-qq)。
 
 *🖋この世界を正すことができるのは、私だけだ！*
 
 ![GPL-3.0](https://img.shields.io/static/v1?label=LICENSE&message=GPL-3.0&style=flat-square)
 ![OneBot V11](https://img.shields.io/badge/OneBot-11-black?style=flat-square)
 
-## Why EulerOneBot ?
+## Why HiroCoreBot?
 
 1. 超过90%代码系古法手搓；
 2. 我敢让他每天都在我自己的账户上运行；
@@ -47,20 +47,20 @@ hook 方案的 OneBot 实现的用户。
 git clone https://github.com/HarcicYang/EulerOneBot.git
 cd EulerOneBot
 uv sync
-uv run euler.onebot
+uv run hiro.onebot
 ```
 
 什么你不喜欢uv？
 
 ```shell
 pip install .
-euler.onebot
+hiro.onebot
 ```
 
 或：
 
 ```shell
-python -m euleronebot
+python -m hirocorebot
 ```
 
 ## 最小配置

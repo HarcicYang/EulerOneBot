@@ -3,8 +3,8 @@ import json
 import pytest
 from pydantic import ValidationError
 
-from euleronebot.onebot import Adapter
-from euleronebot.onebot.api import (
+from hirocorebot.onebot import Adapter
+from hirocorebot.onebot.api import (
     GetPrivateFileUrl,
     GetStatus,
     GetVersionInfo,

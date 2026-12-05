@@ -5,12 +5,12 @@ from types import SimpleNamespace
 from typing import Any, cast
 
 import pytest
-from lagrange.client.message import elems
-from lagrange.utils.binary.protobuf import proto_encode
+from hiro.client.message import elems
+from hiro.utils.binary.protobuf import proto_encode
 
-from euleronebot.onebot import Adapter
-from euleronebot.onebot.api import BaseAPICall, BaseAPIResponse, SendPrivateMessage
-from euleronebot.onebot.api_data import (
+from hirocorebot.onebot import Adapter
+from hirocorebot.onebot.api import BaseAPICall, BaseAPIResponse, SendPrivateMessage
+from hirocorebot.onebot.api_data import (
     GetGroupFileUrlData,
     GetGroupMemberListData,
     GetPrivateFileUrlData,
@@ -21,8 +21,8 @@ from euleronebot.onebot.api_data import (
     UploadGroupFileData,
     UploadPrivateFileData,
 )
-from euleronebot.onebot.models import BotStatus, TargetInfo
-from euleronebot.onebot.segments import (
+from hirocorebot.onebot.models import BotStatus, TargetInfo
+from hirocorebot.onebot.segments import (
     At,
     AtData,
     Dice,
@@ -40,10 +40,10 @@ from euleronebot.onebot.segments import (
     Video,
     VideoData,
 )
-from euleronebot.protocol.impl import LagrangeImpl
-from euleronebot.utils import infomgr as im
-from euleronebot.utils.infomgr import MsgInfo
-from euleronebot.utils.transformer import to_lagrange_msg, to_onebot_msg
+from hirocorebot.protocol.impl import HiroImpl
+from hirocorebot.utils import infomgr as im
+from hirocorebot.utils.infomgr import MsgInfo
+from hirocorebot.utils.transformer import to_hiro_msg, to_onebot_msg
 
 
 def run(coro):
@@ -94,30 +94,30 @@ class StubClient:
         return "https://friend.example/file"
 
 
-class StubLag:
+class StubHiro:
     def __init__(self):
         self.client = StubClient()
 
 
-def make_impl() -> LagrangeImpl:
-    return LagrangeImpl(cast(Any, None), cast(Any, StubLag()), cast(Any, None))
+def make_impl() -> HiroImpl:
+    return HiroImpl(cast(Any, None), cast(Any, StubHiro()), cast(Any, None))
 
 
-def stub_client(impl: LagrangeImpl) -> StubClient:
-    return cast(Any, impl.lag.client)
+def stub_client(impl: HiroImpl) -> StubClient:
+    return cast(Any, impl.hiro.client)
 
 
 def test_unknown_at_segment_is_skipped_without_dropping_other_text(tmp_path):
     async def main():
         mgr = await init_mgr(tmp_path)
         try:
-            out = await to_lagrange_msg(
+            out = await to_hiro_msg(
                 [
                     Text(data=TextData(text="hello")),
                     At(data=AtData(qq="999999")),
                     Text(data=TextData(text=" world")),
                 ],
-                lgrc=cast(Any, None),
+                hiro_client=cast(Any, None),
                 target=TargetInfo(target="group", id=1),
             )
             assert len(out) == 2
@@ -128,7 +128,7 @@ def test_unknown_at_segment_is_skipped_without_dropping_other_text(tmp_path):
     run(main())
 
 
-def test_set_friend_add_request_delegates_approval_to_lagrange():
+def test_set_friend_add_request_delegates_approval_to_hiro():
     async def main():
         impl = make_impl()
         rsp = await impl.set_friend_add_request(SetFriendAddRequestData(flag="u_abc", approve=True, remark=""))
@@ -168,7 +168,7 @@ def test_adapter_cycle_reports_invalid_calls_and_queues_valid_ones():
 
 def test_subscriptions_cover_every_registered_api_action():
     adapter = Adapter(impls=[])
-    impl = LagrangeImpl(cast(Any, adapter), cast(Any, StubLag()), cast(Any, None))
+    impl = HiroImpl(cast(Any, adapter), cast(Any, StubHiro()), cast(Any, None))
     impl.subscribe()
 
     assert set(impl.subscriptions) == adapter.api_actions
@@ -177,7 +177,7 @@ def test_subscriptions_cover_every_registered_api_action():
 def test_api_service_uses_configured_worker_count():
     async def main():
         adapter = Adapter(impls=[])
-        impl = LagrangeImpl(cast(Any, adapter), cast(Any, StubLag()), cast(Any, None), api_workers=2)
+        impl = HiroImpl(cast(Any, adapter), cast(Any, StubHiro()), cast(Any, None), api_workers=2)
         started = 0
         both_started = asyncio.Event()
         release = asyncio.Event()
@@ -215,7 +215,7 @@ def test_api_service_uses_configured_worker_count():
 
 
 def test_get_message_returns_safe_sender_when_user_lookup_fails(tmp_path):
-    from euleronebot.onebot.api_data import GetMsgData
+    from hirocorebot.onebot.api_data import GetMsgData
 
     class FailClient(StubClient):
         async def get_user_info(self, uid_or_uin):
@@ -224,8 +224,8 @@ def test_get_message_returns_safe_sender_when_user_lookup_fails(tmp_path):
     async def main():
         mgr = await init_mgr(tmp_path)
         try:
-            impl = LagrangeImpl(cast(Any, None), cast(Any, StubLag()), cast(Any, None))
-            impl.lag.client = cast(Any, FailClient())
+            impl = HiroImpl(cast(Any, None), cast(Any, StubHiro()), cast(Any, None))
+            impl.hiro.client = cast(Any, FailClient())
             nid = await mgr.msgid_mgr.add(MsgInfo(scene_type="user", scene_id=1, seq=1, uin=123, uid="", text="hi"))
             rsp = await impl.get_message(GetMsgData(message_id=nid))
             assert rsp.status == "ok"
@@ -352,9 +352,9 @@ def test_group_video_is_uploaded_before_sending():
 
     async def main():
         client = VideoClient()
-        out = await to_lagrange_msg(
+        out = await to_hiro_msg(
             [Video(data=VideoData(file="base64://" + base64.b64encode(b"video").decode()))],
-            lgrc=cast(Any, client),
+            hiro_client=cast(Any, client),
             target=TargetInfo(target="group", id=123),
         )
         assert len(out) == 1
@@ -368,9 +368,9 @@ def test_file_segments_are_received_but_not_sent_as_message_payload(tmp_path):
     async def main():
         mgr = await init_mgr(tmp_path)
         try:
-            sent = await to_lagrange_msg(
+            sent = await to_hiro_msg(
                 [File(data=FileData(file_name="a.txt", file_id="fid", url="https://example.com/a.txt"))],
-                lgrc=cast(Any, None),
+                hiro_client=cast(Any, None),
                 target=TargetInfo(target="group", id=123),
             )
             raw = [
@@ -404,19 +404,19 @@ def test_file_segments_are_received_but_not_sent_as_message_payload(tmp_path):
 
 def test_special_segments_convert_in_both_directions_and_skip_invalid_values():
     async def main():
-        sent = await to_lagrange_msg(
+        sent = await to_hiro_msg(
             [
                 Poke(data=PokeData(id="2003", type="126")),
                 Rps(data=RpsData()),
                 Dice(data=DiceData()),
                 GreyTips(data=GreyTipsData(text="tip")),
             ],
-            lgrc=cast(Any, None),
+            hiro_client=cast(Any, None),
             target=TargetInfo(target="group", id=1),
         )
-        invalid = await to_lagrange_msg(
+        invalid = await to_hiro_msg(
             [Poke(data=PokeData(id="bad", type="126"))],
-            lgrc=cast(Any, None),
+            hiro_client=cast(Any, None),
             target=TargetInfo(target="group", id=1),
         )
         received = await to_onebot_msg(
@@ -501,7 +501,7 @@ def test_group_member_list_reuses_member_payload_and_only_fetches_profiles(tmp_p
                     raise AssertionError("member payload should not be fetched twice")
 
             client = Client()
-            impl = LagrangeImpl(cast(Any, None), cast(Any, SimpleNamespace(client=client)), cast(Any, None))
+            impl = HiroImpl(cast(Any, None), cast(Any, SimpleNamespace(client=client)), cast(Any, None))
             rsp = await impl.get_group_member_list(GetGroupMemberListData(group_id=30001))
 
             members = rsp.data.root
@@ -524,7 +524,7 @@ def test_group_member_list_reuses_member_payload_and_only_fetches_profiles(tmp_p
 def test_get_status_returns_protocol_state_and_process_metrics():
     async def main():
         protocol = SimpleNamespace(status=BotStatus(online=False, good=True))
-        impl = LagrangeImpl(cast(Any, None), cast(Any, StubLag()), cast(Any, protocol))
+        impl = HiroImpl(cast(Any, None), cast(Any, StubHiro()), cast(Any, protocol))
         rsp = await impl.get_status(GetStatusData())
 
         assert rsp.status == "ok"

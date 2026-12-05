@@ -10,7 +10,7 @@ import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from euleronebot.config import build_schema
+from hirocorebot.config import build_schema
 
 OUTPUT = os.path.join(os.path.dirname(__file__), "..", "appconfig.schema.json")
 

@@ -12,10 +12,10 @@ from fastapi import FastAPI, Request, Response
 from uvicorn import Config as UvicornConfig
 from uvicorn import Server as UvicornServer
 
-from euleronebot.config import ForwardWebsocketConfig, HTTPConfig, HTTPPostConfig, ReverseWebsocketConfig
-from euleronebot.onebot import Adapter
-from euleronebot.onebot.api import SendMessageResponse
-from euleronebot.onebot.api_data import SendMsgRsp
+from hirocorebot.config import ForwardWebsocketConfig, HTTPConfig, HTTPPostConfig, ReverseWebsocketConfig
+from hirocorebot.onebot import Adapter
+from hirocorebot.onebot.api import SendMessageResponse
+from hirocorebot.onebot.api_data import SendMsgRsp
 
 
 def run(coro):

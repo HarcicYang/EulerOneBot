@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 
 GIT_DEPENDENCY = '"hiro-qq @ git+https://github.com/HarcicYang/hiro-qq.git"'
-PYPI_DEPENDENCY = '"hiro-qq>=0.2.0,<0.3.0"'
+PYPI_DEPENDENCY = '"hiro-qq>=0.3.0,<0.4.0"'
 
 
 def main() -> None:

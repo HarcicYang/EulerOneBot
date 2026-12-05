@@ -1,10 +1,11 @@
 import asyncio
 import json
+import sqlite3
 from typing import Any, Literal, cast
 
 import pytest
 
-from euleronebot.utils.infomgr import InfoManager, MsgInfo, RequestInfo
+from hirocorebot.utils.infomgr import InfoManager, MsgInfo, RequestInfo
 
 
 def run(coro):
@@ -39,7 +40,7 @@ async def new_mgr(tmp_path) -> InfoManager:
 
 
 def test_msgid_pool_deduplicates_persists_and_roundtrips_raw_messages(tmp_path):
-    from lagrange.client.message import elems
+    from hiro.client.message import elems
 
     async def main():
         db = str(tmp_path / "test.db")
@@ -199,5 +200,39 @@ def test_migration_does_not_overwrite_existing_database(tmp_path):
             await restarted.msgid_mgr.fetch(12345)
         assert await restarted.msgid_mgr.search(make_msg(seq=1)) != 0
         assert (tmp_path / "cache.json").exists()
+
+    run(main())
+
+
+def test_default_database_copies_legacy_euler_database_without_removing_it(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    with sqlite3.connect("euleronebot.db") as legacy:
+        legacy.execute(
+            "CREATE TABLE messages ("
+            "message_id INTEGER PRIMARY KEY,"
+            "scene_type TEXT NOT NULL,"
+            "scene_id INTEGER NOT NULL,"
+            "uin INTEGER NOT NULL DEFAULT 0,"
+            "uid TEXT NOT NULL DEFAULT '',"
+            "timestamp INTEGER NOT NULL DEFAULT 0,"
+            "seq INTEGER NOT NULL,"
+            "rand INTEGER NOT NULL DEFAULT 0,"
+            "text TEXT NOT NULL DEFAULT '',"
+            "raw BLOB"
+            ")"
+        )
+        legacy.execute(
+            "INSERT INTO messages "
+            "(message_id, scene_type, scene_id, seq, text) "
+            "VALUES (123, 'group', 100, 7, 'legacy')"
+        )
+
+    async def main():
+        mgr = make_mgr()
+        await mgr.init()
+
+        assert await mgr.msgid_mgr.search(make_msg(scene_id=100, seq=7)) == 123
+        assert (tmp_path / "hirocorebot.db").exists()
+        assert (tmp_path / "euleronebot.db").exists()
 
     run(main())

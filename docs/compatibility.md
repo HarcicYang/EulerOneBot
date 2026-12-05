@@ -1,6 +1,6 @@
 # OneBot 兼容范围
 
-Euler OneBot 以 OneBot v11 为主要接口，并保留部分 Lagrange.OneBot、go-cqhttp、NapCat 和 Overflow 扩展。
+HiroCoreBot 以 OneBot v11 为主要接口，并保留部分 Lagrange.OneBot、go-cqhttp、NapCat 和 Overflow 扩展。
 
 ## API
 

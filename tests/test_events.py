@@ -1,7 +1,7 @@
 import pytest
 from pydantic import ValidationError
 
-from euleronebot.onebot.events import (
+from hirocorebot.onebot.events import (
     FriendFileUploadEvent,
     FriendPokeEvent,
     FriendRecallEvent,

@@ -4,14 +4,14 @@ from types import SimpleNamespace
 from typing import Any, cast
 from unittest.mock import AsyncMock
 
-from lagrange.client.events.friend import FriendPoke
-from lagrange.client.events.group import GroupMessage, GroupReaction
-from lagrange.client.message import elems
+from hiro.client.events.friend import FriendPoke
+from hiro.client.events.group import GroupMessage, GroupReaction
+from hiro.client.message import elems
 
-from euleronebot.config import BotConfig
-from euleronebot.protocol import handle as handle_module
-from euleronebot.protocol.handle import LagrangeEventHandler
-from euleronebot.utils import infomgr as im
+from hirocorebot.config import BotConfig
+from hirocorebot.protocol import handle as handle_module
+from hirocorebot.protocol.handle import HiroEventHandler
+from hirocorebot.utils import infomgr as im
 
 
 def run(coro):
@@ -26,11 +26,11 @@ class RecordingAdapter:
         self.events.append(event.model_dump())
 
 
-def make_handler(cfg: BotConfig | None = None) -> tuple[LagrangeEventHandler, RecordingAdapter]:
+def make_handler(cfg: BotConfig | None = None) -> tuple[HiroEventHandler, RecordingAdapter]:
     adapter = RecordingAdapter()
-    lag = cast(Any, SimpleNamespace(client=SimpleNamespace(uin=10001, uid="u_self")))
+    hiro = cast(Any, SimpleNamespace(client=SimpleNamespace(uin=10001, uid="u_self")))
     protocol = cast(Any, SimpleNamespace(cfg=cfg or BotConfig(login={"uin": 10001})))
-    return LagrangeEventHandler(cast(Any, adapter), lag, protocol), adapter
+    return HiroEventHandler(cast(Any, adapter), hiro, protocol), adapter
 
 
 def test_friend_poke_reports_notice_but_ignores_self_sent_events():

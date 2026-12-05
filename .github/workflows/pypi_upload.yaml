@@ -46,13 +46,13 @@ jobs:
       - name: Prepare PyPI source
         run: |
           set -euo pipefail
-          dest="$RUNNER_TEMP/euler-pypi"
+          dest="$RUNNER_TEMP/hirocorebot-pypi"
           mkdir -p "$dest"
           git archive HEAD | tar -x -C "$dest"
           python scripts/prepare_pypi_source.py "$dest"
 
       - name: Build distributions
-        run: uv build --project "$RUNNER_TEMP/euler-pypi" --out-dir dist
+        run: uv build --project "$RUNNER_TEMP/hirocorebot-pypi" --out-dir dist
 
       - name: Validate PyPI metadata
         run: |
@@ -77,7 +77,7 @@ jobs:
               assert extracted is not None
               sdist_metadata = extracted.read().decode()
 
-          expected = "Requires-Dist: hiro-qq<0.3.0,>=0.2.0"
+          expected = "Requires-Dist: hiro-qq<0.4.0,>=0.3.0"
           for kind, metadata in (("wheel", wheel_metadata), ("sdist", sdist_metadata)):
               assert "git+https://" not in metadata, f"{kind} contains a direct git URL"
               assert expected in metadata, f"{kind} does not require the released hiro-qq version"
