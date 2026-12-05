@@ -222,9 +222,7 @@ def test_default_database_copies_legacy_euler_database_without_removing_it(tmp_p
             ")"
         )
         legacy.execute(
-            "INSERT INTO messages "
-            "(message_id, scene_type, scene_id, seq, text) "
-            "VALUES (123, 'group', 100, 7, 'legacy')"
+            "INSERT INTO messages (message_id, scene_type, scene_id, seq, text) VALUES (123, 'group', 100, 7, 'legacy')"
         )
 
     async def main():
